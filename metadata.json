@@ -1,6 +1,6 @@
 {
-  "name": "MetricLens",
-  "description": "Automated CSV/Excel dataset profiler and dynamic Gemini-powered ML algorithm, statistical technique, and business insight recommender.",
+  "name": "AlgoData Advisor",
+  "description": "AI-powered algorithm recommendations for any dataset.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
