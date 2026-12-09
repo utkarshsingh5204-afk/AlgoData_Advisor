@@ -36,6 +36,11 @@ AlgoData Advisor is an interactive data profiling and machine learning advisory 
 ## Project Structure
 
 ```text
+├── api/
+│   ├── analyze.ts                    # Vercel serverless function for POST /api/analyze
+│   └── health.ts                     # Vercel serverless health check endpoint
+├── lib/
+│   └── geminiAnalyzer.ts             # Shared Gemini API analyzer and schema validation
 ├── server.ts                         # Express server, Vite middleware, and /api/analyze Gemini endpoint
 ├── index.html                        # App shell and typography setup
 ├── metadata.json                     # Application metadata
@@ -88,6 +93,12 @@ The application runs on `http://localhost:3000`.
 npm run build
 npm start
 ```
+
+### 5. Deploying to Vercel
+
+1. Push the repository to GitHub and import it into Vercel (Framework Preset: **Vite**).
+2. In Vercel **Project Settings → Environment Variables**, add `GEMINI_API_KEY` with your Gemini API key.
+3. Deploy — Vercel automatically builds the static frontend (`dist/`) and serves `/api/analyze` and `/api/health` from the `api/` directory.
 
 ---
 
