@@ -1,72 +1,50 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   analyzeDatasetWithGemini,
   mapAnalyzeErrorToHttp,
   type AnalyzeRequestBody,
-} from '../lib/geminiAnalyzer.ts';
+} from '../lib/geminiAnalyzer';
 
-type VercelRequest = IncomingMessage & {
-  body?: unknown;
-};
-
-function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
-  res.statusCode = statusCode;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(payload));
-}
-
-async function readJsonBody(req: VercelRequest): Promise<unknown> {
-  if (req.body !== undefined) {
-    if (typeof req.body === 'string') {
-      return JSON.parse(req.body);
-    }
-    return req.body;
-  }
-
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  }
-  const raw = Buffer.concat(chunks).toString('utf8').trim();
-  if (!raw) return undefined;
-  return JSON.parse(raw);
-}
-
-export default async function handler(req: VercelRequest, res: ServerResponse) {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
-    sendJson(res, 405, { error: `Method ${req.method ?? 'UNKNOWN'} not allowed. Use POST.` });
-    return;
+    return res.status(405).json({
+      error: `Method ${req.method ?? 'UNKNOWN'} not allowed. Use POST.`,
+    });
   }
 
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-      sendJson(res, 500, {
+      return res.status(500).json({
         error:
-          'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in your Vercel Project Environment Variables (or Settings > Secrets) and redeploy.',
+          'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in Vercel Project Settings > Environment Variables and redeploy.',
       });
-      return;
     }
 
-    const body = (await readJsonBody(req)) as AnalyzeRequestBody | undefined;
+    let body: AnalyzeRequestBody | undefined;
+    if (typeof req.body === 'string') {
+      body = JSON.parse(req.body) as AnalyzeRequestBody;
+    } else if (req.body && typeof req.body === 'object') {
+      body = req.body as AnalyzeRequestBody;
+    }
+
     if (
       !body ||
       !body.profile ||
       !Array.isArray(body.profile.columns) ||
       body.profile.columns.length === 0
     ) {
-      sendJson(res, 400, {
+      return res.status(400).json({
         error: 'Invalid dataset profile. Please upload a valid non-empty CSV or Excel dataset.',
       });
-      return;
     }
 
     const result = await analyzeDatasetWithGemini(body, apiKey);
-    sendJson(res, 200, result);
+    return res.status(200).json(result);
   } catch (error) {
     console.error('Error in Vercel /api/analyze:', error);
     const mapped = mapAnalyzeErrorToHttp(error);
-    sendJson(res, mapped.status, { error: mapped.error });
+    return res.status(mapped.status).json({ error: mapped.error });
   }
 }

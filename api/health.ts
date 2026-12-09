@@ -1,12 +1,8 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-export default function handler(_req: IncomingMessage, res: ServerResponse) {
-  res.statusCode = 200;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(
-    JSON.stringify({
-      status: 'ok',
-      hasApiKey: Boolean(process.env.GEMINI_API_KEY),
-    })
-  );
+export default async function handler(_req: VercelRequest, res: VercelResponse) {
+  return res.status(200).json({
+    status: 'ok',
+    hasApiKey: Boolean(process.env.GEMINI_API_KEY),
+  });
 }
