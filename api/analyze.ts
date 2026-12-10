@@ -353,21 +353,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     const prompt = buildDatasetPrompt(body);
-    const useThinking =
-      MODEL_NAME.startsWith('gemini-3') || MODEL_NAME.startsWith('gemini-4');
+    const fallbackModel =
+      MODEL_NAME === 'gemini-3.1-flash-lite' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
 
     let lastError: unknown;
     for (let attempt = 0; attempt <= 1; attempt++) {
+      const activeModel = attempt === 0 ? MODEL_NAME : fallbackModel;
+      const useThinking =
+        activeModel.startsWith('gemini-3') || activeModel.startsWith('gemini-4');
+
       try {
         const response = await ai.models.generateContent({
-          model: MODEL_NAME,
+          model: activeModel,
           contents: prompt,
           config: {
             systemInstruction:
               'You are a Principal Data Scientist. Inspect the compact dataset summary (column names, types, missing values, statistics, quality flags, and 5 sample rows) to generate concise, dataset-specific ML, statistical, preprocessing, and business recommendations. Keep each rationale and description crisp (1-2 sentences). Never restrict algorithm choices to a fixed list—pick whatever genuinely fits the data size, column types, missingness, cardinality, and domain (e.g., CatBoost, LightGBM, ElasticNet, Prophet, SARIMAX, Isolation Forest, HDBSCAN, Cox PH, etc.). Cite exact column names.',
             responseMimeType: 'application/json',
             responseSchema: analysisResponseSchema,
-            ...(useThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+            ...(useThinking
+              ? {
+                  thinkingConfig: {
+                    thinkingLevel:
+                      activeModel === 'gemini-3.1-flash-lite'
+                        ? ThinkingLevel.MINIMAL
+                        : ThinkingLevel.LOW,
+                  },
+                }
+              : {}),
           },
         });
 
@@ -380,7 +393,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({
           ...parsed,
           generatedAt: new Date().toISOString(),
-          modelUsed: MODEL_NAME,
+          modelUsed: activeModel,
         });
       } catch (error) {
         lastError = error;
@@ -388,7 +401,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (isAuthErrorMessage(msg) || attempt === 1) {
           throw error;
         }
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, 1200));
       }
     }
 
@@ -406,6 +419,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (isQuotaErrorMessage(message)) {
       return res.status(429).json({
         error: `Gemini API quota or rate limit exceeded (${message}).`,
+      });
+    }
+
+    if (message.includes('503') || message.toUpperCase().includes('UNAVAILABLE')) {
+      return res.status(503).json({
+        error: message,
       });
     }
 
